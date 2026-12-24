@@ -35,15 +35,16 @@ function FoundersIndex() {
         <TrackedStatus query={query} />
       )}
 
-      <h2 className="mt-10 text-sm font-semibold tracking-tight">Sample profiles</h2>
-      <p className="mt-1 text-xs text-muted-foreground">
-        Made-up founders that show what a filled-in workspace looks like.
-      </p>
-      <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {samples.map((f) => (
-          <FounderCard key={f.id} founder={f} />
-        ))}
-      </div>
+      <details className="mt-10">
+        <summary className="cursor-pointer text-xs text-muted-foreground hover:text-foreground">
+          Show made-up sample profiles
+        </summary>
+        <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {samples.map((f) => (
+            <FounderCard key={f.id} founder={f} />
+          ))}
+        </div>
+      </details>
     </div>
   );
 }

@@ -16,7 +16,6 @@ import { MemoryTab } from "@/components/founder-memory";
 import { TrackedWorkspace } from "@/components/tracked-workspace";
 import { cn } from "@/lib/utils";
 import { enrichFounder, type EnrichResult } from "@/lib/enrich.functions";
-import { loadHandles } from "@/lib/founder-handles";
 
 
 export const Route = createFileRoute("/founders/$id")({
@@ -240,18 +239,14 @@ function Row({ k, v }: { k: string; v: string }) {
 
 function ResearchTab({ founder }: { founder: Founder }) {
   const r = founder.research;
-  const [handles] = useState(() => loadHandles()[founder.id] ?? {});
   const {
     data: live,
     isFetching,
     error,
     refetch,
   } = useQuery<EnrichResult>({
-    queryKey: ["enrich", founder.id, founder.name, handles.github, handles.scholar],
-    queryFn: () =>
-      enrichFounder({
-        data: { name: founder.name, githubHandle: handles.github, scholarId: handles.scholar },
-      }),
+    queryKey: ["enrich", founder.id, founder.name],
+    queryFn: () => enrichFounder({ data: { name: founder.name } }),
     staleTime: 1000 * 60 * 30,
     refetchOnWindowFocus: false,
   });

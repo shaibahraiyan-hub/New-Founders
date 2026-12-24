@@ -14,38 +14,6 @@ export function searchTerms(text: string): string[] {
   return [...new Set(words)].filter((w) => !IGNORED.has(w));
 }
 
-/**
- * Rank items by how many search terms they match, best first. Terms no item
- * contains are skipped, and an item must match at least half of the rest.
- */
-export function rankByQuery<T>(items: T[], query: string, textOf: (item: T) => string): T[] {
-  const phrase = query.trim().toLowerCase();
-  if (!phrase) return items;
-
-  const docs = items.map((item) => {
-    const text = textOf(item).toLowerCase();
-    return { item, text, words: text.match(/[\p{L}\p{N}]+/gu) ?? [] };
-  });
-  // Short terms must match a whole word, so "ai" doesn't match "aires".
-  const has = (words: string[], term: string) =>
-    words.some((w) => (term.length <= 2 ? w === term : w.startsWith(term)));
-
-  const terms = searchTerms(phrase).filter((t) => docs.some((d) => has(d.words, t)));
-
-  return docs
-    .map((d) => ({
-      item: d.item,
-      score: d.text.includes(phrase)
-        ? Infinity
-        : terms.length
-          ? terms.filter((t) => has(d.words, t)).length / terms.length
-          : 0,
-    }))
-    .filter((r) => r.score >= 0.5)
-    .sort((a, b) => (a.score === b.score ? 0 : b.score - a.score))
-    .map((r) => r.item);
-}
-
 /* ---------- GitHub user search ---------- */
 
 const INDUSTRY_KEYWORDS: Record<string, string[]> = {
