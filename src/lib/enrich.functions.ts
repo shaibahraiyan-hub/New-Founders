@@ -40,7 +40,7 @@ export type EnrichResult = {
 
 /* ---------- Helpers ---------- */
 function ghHeaders(): Record<string, string> {
-  const token = process.env.GITHUB_TOKEN;
+  const token = process.env["GITHUB_PERSONAL_ACCESS_TOKEN"] ?? process.env["GITHUB_TOKEN"];
   return {
     Accept: "application/vnd.github+json",
     "User-Agent": "VC-Brain-Enrich/1.0",

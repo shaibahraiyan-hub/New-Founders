@@ -26,7 +26,7 @@ type GHUserDetail = {
 type GHRepo = { name: string; description: string | null; stargazers_count: number; language: string | null; html_url: string; fork: boolean };
 
 async function gh<T>(url: string): Promise<T> {
-  const token = process.env.GITHUB_TOKEN;
+  const token = process.env["GITHUB_PERSONAL_ACCESS_TOKEN"] ?? process.env["GITHUB_TOKEN"];
   const res = await fetch(url, {
     headers: {
       Accept: "application/vnd.github+json",
