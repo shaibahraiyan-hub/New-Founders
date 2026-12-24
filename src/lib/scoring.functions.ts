@@ -246,9 +246,12 @@ export const analyzeFounder = createServerFn({ method: "POST" })
         reason: a.reason ?? "",
       }));
 
-    await context.supabase.from("opportunity_scores").insert(opportunityRows);
+    const { error: axesError } = await context.supabase
+      .from("opportunity_scores")
+      .insert(opportunityRows);
+    if (axesError) throw new Error(`Couldn't save axis scores: ${axesError.message}`);
 
-    await context.supabase.from("founder_scores").insert({
+    const { error: scoreError } = await context.supabase.from("founder_scores").insert({
       user_id: context.userId,
       founder_key: data.founder_key,
       total: compositeTotal,
@@ -264,6 +267,7 @@ export const analyzeFounder = createServerFn({ method: "POST" })
       } as never,
       reason: result.composite.reason,
     });
+    if (scoreError) throw new Error(`Couldn't save composite score: ${scoreError.message}`);
 
     if (result.claims?.length) {
       await context.supabase.from("claims").insert(

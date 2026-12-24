@@ -13,6 +13,8 @@ import { cn } from "@/lib/utils";
 import { enrichFounder } from "@/lib/enrich.functions";
 import type { EnrichResult } from "@/lib/enrich.functions";
 import { discoverFoundersOnGitHub, type DiscoveredFounder } from "@/lib/discover.functions";
+import { rankByQuery } from "@/lib/founder-search";
+import { loadHandles, saveHandles, type Handles } from "@/lib/founder-handles";
 import { MapPin, Linkedin } from "lucide-react";
 
 export const Route = createFileRoute("/sourcing")({
@@ -35,18 +37,6 @@ const industries = ["AI Infrastructure", "Healthcare AI", "Fintech Infrastructur
 const stages = ["Pre-seed", "Seed", "Series A"];
 const countries = ["United States", "Germany", "India", "United Kingdom", "Netherlands"];
 const flags = ["Technical", "Accelerator", "Open Source", "Patent", "Research", "Prior Funding"];
-
-/* ---------- Handle overrides (localStorage) ---------- */
-type Handles = Record<string, { github?: string; scholar?: string }>;
-const HANDLES_KEY = "vc-brain:handles";
-function loadHandles(): Handles {
-  if (typeof window === "undefined") return {};
-  try { return JSON.parse(localStorage.getItem(HANDLES_KEY) ?? "{}"); } catch { return {}; }
-}
-function saveHandles(h: Handles) {
-  if (typeof window === "undefined") return;
-  localStorage.setItem(HANDLES_KEY, JSON.stringify(h));
-}
 
 function Chip({ label, active, onClick }: { label: string; active: boolean; onClick: () => void }) {
   return (
@@ -90,12 +80,17 @@ function Sourcing() {
   };
 
   const results = useMemo(() => {
-    return founders.filter((f) => {
-      if (q && !`${f.name} ${f.company} ${f.industry} ${f.location} ${f.bio}`.toLowerCase().includes(q.toLowerCase())) return false;
+    const filtered = founders.filter((f) => {
       if (industry.size && !industry.has(f.industry)) return false;
       if (country.size && !country.has(f.country)) return false;
       return true;
     });
+    filtered.sort((a, b) => b.founderScore - a.founderScore);
+    return rankByQuery(
+      filtered,
+      q,
+      (f) => `${f.name} ${f.company} ${f.role} ${f.industry} ${f.location} ${f.country} ${f.bio}`,
+    );
   }, [q, industry, country]);
 
   const runEnrich = async (f: Founder) => {
@@ -211,7 +206,7 @@ function Sourcing() {
           )}
         </h2>
         <div className="flex items-center gap-1 text-xs text-muted-foreground">
-          <Search className="h-3.5 w-3.5" /> Sorted by founder score
+          <Search className="h-3.5 w-3.5" /> {q.trim() ? "Sorted by best match" : "Sorted by founder score"}
         </div>
       </div>
 

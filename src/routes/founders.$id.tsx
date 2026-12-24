@@ -17,6 +17,7 @@ import { analyzeFounder, getLatestAnalysis } from "@/lib/scoring.functions";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { enrichFounder, type EnrichResult } from "@/lib/enrich.functions";
+import { loadHandles } from "@/lib/founder-handles";
 
 
 export const Route = createFileRoute("/founders/$id")({
@@ -296,8 +297,10 @@ function AIAnalysisCard({ founder }: { founder: Founder }) {
               </p>
               {latest.composite.components && (
                 <div className="mt-3 grid gap-1.5 sm:grid-cols-2">
-                  {Object.entries(latest.composite.components as Record<string, { value: number; reason: string }>).map(
-                    ([k, v]) => (
+                  {Object.entries(latest.composite.components as Record<string, { value: number; reason: string }>)
+                    // Keys starting with "_" hold metadata, not scores.
+                    .filter(([k]) => !k.startsWith("_"))
+                    .map(([k, v]) => (
                       <div key={k} className="flex items-start gap-2 text-xs">
                         <span className="mt-0.5 shrink-0 rounded bg-primary/10 px-1.5 py-0.5 font-mono font-semibold text-primary">
                           {v.value}
@@ -307,8 +310,7 @@ function AIAnalysisCard({ founder }: { founder: Founder }) {
                           <span className="text-muted-foreground"> — {v.reason}</span>
                         </div>
                       </div>
-                    ),
-                  )}
+                    ))}
                 </div>
               )}
             </div>
@@ -382,19 +384,18 @@ function Row({ k, v }: { k: string; v: string }) {
 
 function ResearchTab({ founder }: { founder: Founder }) {
   const r = founder.research;
-  const { data: live, isFetching, error, refetch } = useQuery<EnrichResult>({
-    queryKey: ["enrich", founder.id, founder.name],
-    queryFn: async () => {
-      let handles: { githubHandle?: string; scholarId?: string } = {};
-      try {
-        const raw = typeof window !== "undefined" ? localStorage.getItem("vc-brain:handles") : null;
-        if (raw) {
-          const all = JSON.parse(raw) as Record<string, { githubHandle?: string; scholarId?: string }>;
-          handles = all[founder.id] ?? {};
-        }
-      } catch {}
-      return enrichFounder({ data: { name: founder.name, ...handles } });
-    },
+  const [handles] = useState(() => loadHandles()[founder.id] ?? {});
+  const {
+    data: live,
+    isFetching,
+    error,
+    refetch,
+  } = useQuery<EnrichResult>({
+    queryKey: ["enrich", founder.id, founder.name, handles.github, handles.scholar],
+    queryFn: () =>
+      enrichFounder({
+        data: { name: founder.name, githubHandle: handles.github, scholarId: handles.scholar },
+      }),
     staleTime: 1000 * 60 * 30,
     refetchOnWindowFocus: false,
   });
