@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { buildGithubUserQuery } from "./founder-search";
 
 export type DiscoveredFounder = {
@@ -33,11 +34,15 @@ async function gh<T>(url: string): Promise<T> {
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
   });
+  if (res.status === 403 || res.status === 429) {
+    throw new Error("GitHub rate limit reached. Try again later.");
+  }
   if (!res.ok) throw new Error(`GitHub ${res.status}: ${await res.text().catch(() => res.statusText)}`);
   return res.json() as Promise<T>;
 }
 
 export const discoverFoundersOnGitHub = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
   .inputValidator((input: {
     query?: string;
     industries?: string[];
@@ -91,8 +96,9 @@ export const discoverFoundersOnGitHub = createServerFn({ method: "POST" })
       }),
     );
 
-    return {
-      query: q,
-      founders: results.filter((r): r is DiscoveredFounder => r !== null),
-    };
+    const founders = results.filter((r): r is DiscoveredFounder => r !== null);
+    if (search.items.length > 0 && founders.length === 0) {
+      throw new Error("GitHub rate limit reached. Try again later.");
+    }
+    return { query: q, founders, skipped: search.items.length - founders.length };
   });

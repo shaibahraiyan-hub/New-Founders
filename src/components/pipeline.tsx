@@ -1,20 +1,16 @@
-import { foundersByStage } from "@/features/founders/data";
 import { ChevronRight } from "lucide-react";
 
-const stages = ["Discovery", "Screening", "Diligence", "Decision"] as const;
+import { STAGES, type TrackedFounder } from "@/lib/tracked.functions";
 
-export function Pipeline() {
-  const buckets = foundersByStage();
-
+export function Pipeline({ founders }: { founders: TrackedFounder[] }) {
   return (
     <div className="rounded-xl border border-border bg-card p-4 sm:p-5">
       <div className="mb-4 flex items-baseline justify-between">
         <h2 className="text-sm font-semibold tracking-tight">Pipeline overview</h2>
-        <span className="text-xs text-muted-foreground">Updated 2 min ago</span>
       </div>
       <div className="flex flex-col gap-2 lg:flex-row lg:items-stretch">
-        {stages.map((s, i) => {
-          const count = buckets[s].length;
+        {STAGES.map((s, i) => {
+          const count = founders.filter((f) => f.stage === s).length;
           return (
             <div key={s} className="flex flex-1 items-stretch gap-2">
               <div className="flex flex-1 flex-col justify-between rounded-lg border border-border bg-surface p-3">
@@ -26,7 +22,7 @@ export function Pipeline() {
                   <span className="text-[11px] text-muted-foreground">founders</span>
                 </div>
               </div>
-              {i < stages.length - 1 && (
+              {i < STAGES.length - 1 && (
                 <div className="hidden items-center text-muted-foreground lg:flex">
                   <ChevronRight className="h-4 w-4" />
                 </div>

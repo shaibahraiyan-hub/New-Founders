@@ -445,6 +445,36 @@ export type Database = {
         }
         Relationships: []
       }
+      tracked_founders: {
+        Row: {
+          created_at: string
+          founder_key: string
+          id: string
+          profile: Json
+          stage: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          founder_key: string
+          id?: string
+          profile: Json
+          stage?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          founder_key?: string
+          id?: string
+          profile?: Json
+          stage?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       user_roles: {
         Row: {
           created_at: string

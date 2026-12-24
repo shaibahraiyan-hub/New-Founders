@@ -372,25 +372,6 @@ export const founders: Founder[] = [
   }),
 ];
 
-export const kpis = {
-  foundersTracked: 1284,
-  newThisWeek: 47,
-  interviewsCompleted: 132,
-  memosReady: 9,
-  avgFounderScore: 82,
-  avgTrustScore: 88,
-  pipelineHealth: 91,
-  portfolioCapacity: 62,
-};
-
-export function foundersByStage(): Record<Stage, Founder[]> {
-  const buckets: Record<Stage, Founder[]> = {
-    Discovery: [], Screening: [], Diligence: [], Interview: [], Decision: [],
-  };
-  for (const f of founders) buckets[f.stage].push(f);
-  return buckets;
-}
-
 export function getFounder(id: string) {
   return founders.find((f) => f.id === id);
 }

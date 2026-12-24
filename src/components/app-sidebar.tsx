@@ -53,7 +53,7 @@ export function AppSidebar() {
       queryClient.clear();
       await supabase.auth.signOut();
       toast.success("Signed out");
-      navigate({ to: "/auth", replace: true });
+      navigate({ to: "/", replace: true });
     } catch (e) {
       toast.error("Could not sign out");
     }
@@ -72,7 +72,7 @@ export function AppSidebar() {
                 New Founders
               </div>
               <div className="truncate text-[11px] text-muted-foreground">
-                Sequoia · Alpha workspace
+                Founder research
               </div>
             </div>
           )}
