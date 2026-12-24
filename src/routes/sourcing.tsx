@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -13,6 +13,9 @@ import { cn } from "@/lib/utils";
 import { enrichFounder } from "@/lib/enrich.functions";
 import type { EnrichResult } from "@/lib/enrich.functions";
 import { discoverFoundersOnGitHub, type DiscoveredFounder } from "@/lib/discover.functions";
+import { useTrackedFounders, useTrackedMutations } from "@/hooks/use-tracked-founders";
+import { rankByQuery } from "@/lib/founder-search";
+import { loadHandles, saveHandles, type Handles } from "@/lib/founder-handles";
 import { MapPin, Linkedin } from "lucide-react";
 
 export const Route = createFileRoute("/sourcing")({
@@ -32,21 +35,7 @@ const examples = [
 ];
 
 const industries = ["AI Infrastructure", "Healthcare AI", "Fintech Infrastructure", "Robotics", "DevTools", "Bio × AI"];
-const stages = ["Pre-seed", "Seed", "Series A"];
 const countries = ["United States", "Germany", "India", "United Kingdom", "Netherlands"];
-const flags = ["Technical", "Accelerator", "Open Source", "Patent", "Research", "Prior Funding"];
-
-/* ---------- Handle overrides (localStorage) ---------- */
-type Handles = Record<string, { github?: string; scholar?: string }>;
-const HANDLES_KEY = "vc-brain:handles";
-function loadHandles(): Handles {
-  if (typeof window === "undefined") return {};
-  try { return JSON.parse(localStorage.getItem(HANDLES_KEY) ?? "{}"); } catch { return {}; }
-}
-function saveHandles(h: Handles) {
-  if (typeof window === "undefined") return;
-  localStorage.setItem(HANDLES_KEY, JSON.stringify(h));
-}
 
 function Chip({ label, active, onClick }: { label: string; active: boolean; onClick: () => void }) {
   return (
@@ -66,19 +55,22 @@ function Sourcing() {
   const [q, setQ] = useState("");
   const [industry, setIndustry] = useState<Set<string>>(new Set());
   const [country, setCountry] = useState<Set<string>>(new Set());
-  const [flag, setFlag] = useState<Set<string>>(new Set());
   const [handles, setHandles] = useState<Handles>({});
   const [enriched, setEnriched] = useState<Record<string, EnrichResult>>({});
   const [loadingIds, setLoadingIds] = useState<Set<string>>(new Set());
   const [bulkProgress, setBulkProgress] = useState<{ done: number; total: number } | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
 
+  const { data: tracked } = useTrackedFounders();
+  const { save } = useTrackedMutations();
+  const savedKeys = useMemo(() => new Set((tracked ?? []).map((t) => t.founderKey)), [tracked]);
+
   const enrichFn = useServerFn(enrichFounder);
   const discoverFn = useServerFn(discoverFoundersOnGitHub);
 
   const discover = useMutation({
     mutationFn: (vars: { query: string; industries: string[]; countries: string[] }) =>
-      discoverFn({ data: { query: vars.query, industries: vars.industries, countries: vars.countries, limit: 24 } }),
+      discoverFn({ data: { query: vars.query, industries: vars.industries, countries: vars.countries, limit: 12 } }),
   });
 
   useEffect(() => { setHandles(loadHandles()); }, []);
@@ -90,12 +82,17 @@ function Sourcing() {
   };
 
   const results = useMemo(() => {
-    return founders.filter((f) => {
-      if (q && !`${f.name} ${f.company} ${f.industry} ${f.location} ${f.bio}`.toLowerCase().includes(q.toLowerCase())) return false;
+    const filtered = founders.filter((f) => {
       if (industry.size && !industry.has(f.industry)) return false;
       if (country.size && !country.has(f.country)) return false;
       return true;
     });
+    filtered.sort((a, b) => b.founderScore - a.founderScore);
+    return rankByQuery(
+      filtered,
+      q,
+      (f) => `${f.name} ${f.company} ${f.role} ${f.industry} ${f.location} ${f.country} ${f.bio}`,
+    );
   }, [q, industry, country]);
 
   const runEnrich = async (f: Founder) => {
@@ -136,7 +133,7 @@ function Sourcing() {
           <div className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Sourcing</div>
           <h1 className="mt-1 text-2xl font-semibold tracking-tight sm:text-3xl">Discover founders</h1>
           <p className="mt-1 text-xs text-muted-foreground">
-            Live signals from <span className="font-medium text-foreground">GitHub</span> and <span className="font-medium text-foreground">Semantic Scholar</span> — no auth, public data only.
+            Live signals from <span className="font-medium text-foreground">GitHub</span> and <span className="font-medium text-foreground">Semantic Scholar</span> — public data only.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -192,45 +189,7 @@ function Sourcing() {
           <FilterRow label="Country">
             {countries.map((c) => <Chip key={c} label={c} active={country.has(c)} onClick={() => toggle(country, setCountry, c)} />)}
           </FilterRow>
-          <FilterRow label="Stage">
-            {stages.map((s) => <Chip key={s} label={s} active={false} onClick={() => {}} />)}
-          </FilterRow>
-          <FilterRow label="Signals">
-            {flags.map((f) => <Chip key={f} label={f} active={flag.has(f)} onClick={() => toggle(flag, setFlag, f)} />)}
-          </FilterRow>
         </div>
-      </div>
-
-      <div className="mt-6 flex items-baseline justify-between">
-        <h2 className="text-sm font-semibold tracking-tight">
-          {results.length} {results.length === 1 ? "match" : "matches"}
-          {Object.keys(enriched).length > 0 && (
-            <span className="ml-2 text-xs font-normal text-muted-foreground">
-              · {Object.values(enriched).filter((e) => e.github).length} GitHub · {Object.values(enriched).filter((e) => e.scholar).length} Scholar
-            </span>
-          )}
-        </h2>
-        <div className="flex items-center gap-1 text-xs text-muted-foreground">
-          <Search className="h-3.5 w-3.5" /> Sorted by founder score
-        </div>
-      </div>
-
-      <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {results.map((f) => (
-          <div key={f.id} className="flex flex-col gap-2">
-            <FounderCard founder={f} />
-            <EnrichPanel
-              founder={f}
-              handles={handles[f.id] ?? {}}
-              result={enriched[f.id]}
-              loading={loadingIds.has(f.id)}
-              editing={editing === f.id}
-              onEdit={() => setEditing(editing === f.id ? null : f.id)}
-              onHandleChange={(patch) => updateHandle(f.id, patch)}
-              onRefresh={() => runEnrich(f)}
-            />
-          </div>
-        ))}
       </div>
 
       {(discover.data || discover.isPending || discover.error) && (
@@ -241,7 +200,7 @@ function Sourcing() {
               Discovered on GitHub
               {discover.data && (
                 <span className="ml-2 text-xs font-normal text-muted-foreground">
-                  · {discover.data.founders.length} new profiles
+                  · {discover.data.founders.length} profiles
                 </span>
               )}
             </h2>
@@ -264,9 +223,24 @@ function Sourcing() {
             </div>
           )}
 
+          {!!discover.data?.skipped && (
+            <p className="mt-2 text-xs text-[color:var(--warning)]">
+              {discover.data.skipped} more matched but couldn't be loaded, probably because of
+              GitHub's hourly limit. Try again later.
+            </p>
+          )}
+
           {discover.data && (
             <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {discover.data.founders.map((d) => <DiscoveredCard key={d.id} f={d} />)}
+              {discover.data.founders.map((d) => (
+                <DiscoveredCard
+                  key={d.id}
+                  f={d}
+                  saved={savedKeys.has(d.id)}
+                  saving={save.isPending && save.variables?.id === d.id}
+                  onSave={() => save.mutate(d)}
+                />
+              ))}
               {discover.data.founders.length === 0 && (
                 <div className="col-span-full rounded-md border border-dashed border-border p-6 text-center text-xs text-muted-foreground">
                   No GitHub matches — try loosening filters or a broader query.
@@ -276,11 +250,53 @@ function Sourcing() {
           )}
         </div>
       )}
+
+      <div className="mt-6 flex items-baseline justify-between">
+        <h2 className="text-sm font-semibold tracking-tight">
+          Sample profiles · {results.length} {results.length === 1 ? "match" : "matches"}
+          {Object.keys(enriched).length > 0 && (
+            <span className="ml-2 text-xs font-normal text-muted-foreground">
+              · {Object.values(enriched).filter((e) => e.github).length} GitHub · {Object.values(enriched).filter((e) => e.scholar).length} Scholar
+            </span>
+          )}
+        </h2>
+        <div className="flex items-center gap-1 text-xs text-muted-foreground">
+          <Search className="h-3.5 w-3.5" /> {q.trim() ? "Sorted by best match" : "Sorted by founder score"}
+        </div>
+      </div>
+
+      <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {results.map((f) => (
+          <div key={f.id} className="flex flex-col gap-2">
+            <FounderCard founder={f} />
+            <EnrichPanel
+              founder={f}
+              handles={handles[f.id] ?? {}}
+              result={enriched[f.id]}
+              loading={loadingIds.has(f.id)}
+              editing={editing === f.id}
+              onEdit={() => setEditing(editing === f.id ? null : f.id)}
+              onHandleChange={(patch) => updateHandle(f.id, patch)}
+              onRefresh={() => runEnrich(f)}
+            />
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
 
-function DiscoveredCard({ f }: { f: DiscoveredFounder }) {
+function DiscoveredCard({
+  f,
+  saved,
+  saving,
+  onSave,
+}: {
+  f: DiscoveredFounder;
+  saved: boolean;
+  saving: boolean;
+  onSave: () => void;
+}) {
   const initials = f.name.split(/\s+/).map((p) => p[0]).slice(0, 2).join("").toUpperCase();
   return (
     <div className="flex flex-col rounded-xl border border-border bg-card p-4 transition-colors hover:border-primary/30">
@@ -328,6 +344,24 @@ function DiscoveredCard({ f }: { f: DiscoveredFounder }) {
           </div>
           {f.topRepo.description && <div className="mt-0.5 line-clamp-2 text-[10px] text-muted-foreground">{f.topRepo.description}</div>}
         </a>
+      )}
+
+      {saved ? (
+        <Link
+          to="/founders/$id"
+          params={{ id: f.id }}
+          className="mt-2 inline-flex items-center justify-center gap-1 rounded-md border border-primary/40 bg-primary/10 py-1.5 text-xs font-semibold text-primary"
+        >
+          <CheckCircle2 className="h-3.5 w-3.5" /> Saved · Open workspace
+        </Link>
+      ) : (
+        <button
+          onClick={onSave}
+          disabled={saving}
+          className="mt-2 inline-flex items-center justify-center gap-1 rounded-md bg-primary py-1.5 text-xs font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-60"
+        >
+          {saving ? "Saving…" : "Save founder"}
+        </button>
       )}
 
       <div className="mt-2 flex gap-1.5">

@@ -1,4 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { buildGithubUserQuery } from "./founder-search";
 
 export type DiscoveredFounder = {
   id: string;
@@ -32,11 +34,15 @@ async function gh<T>(url: string): Promise<T> {
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
   });
+  if (res.status === 403 || res.status === 429) {
+    throw new Error("GitHub rate limit reached. Try again later.");
+  }
   if (!res.ok) throw new Error(`GitHub ${res.status}: ${await res.text().catch(() => res.statusText)}`);
   return res.json() as Promise<T>;
 }
 
 export const discoverFoundersOnGitHub = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
   .inputValidator((input: {
     query?: string;
     industries?: string[];
@@ -45,32 +51,7 @@ export const discoverFoundersOnGitHub = createServerFn({ method: "POST" })
     limit?: number;
   }) => input)
   .handler(async ({ data }) => {
-    const topicMap: Record<string, string[]> = {
-      "AI Infrastructure": ["llm", "vector-database", "ai-agents", "rag"],
-      "Healthcare AI": ["healthcare", "medical-imaging", "clinical-nlp"],
-      "Fintech Infrastructure": ["fintech", "payments", "ledger"],
-      Robotics: ["robotics", "ros", "manipulation"],
-      DevTools: ["developer-tools", "cli", "devtools"],
-      "Bio × AI": ["bioinformatics", "protein-folding", "genomics"],
-    };
-    const locMap: Record<string, string[]> = {
-      "United States": ["San Francisco", "New York", "Seattle", "Boston"],
-      Germany: ["Berlin", "Munich"],
-      India: ["Bangalore", "Mumbai"],
-      "United Kingdom": ["London"],
-      Netherlands: ["Amsterdam"],
-    };
-
-    const parts: string[] = [];
-    if (data.query?.trim()) parts.push(data.query.trim());
-    const topics = (data.industries ?? []).flatMap((i) => topicMap[i] ?? []);
-    topics.slice(0, 3).forEach((t) => parts.push(`topic:${t}`));
-    const locs = (data.countries ?? []).flatMap((c) => locMap[c] ?? []);
-    locs.slice(0, 2).forEach((l) => parts.push(`location:"${l}"`));
-    parts.push(`followers:>=${data.minFollowers ?? 50}`);
-    parts.push("type:user");
-
-    const q = parts.join(" ") || "language:typescript followers:>=100 type:user";
+    const q = buildGithubUserQuery(data);
     const limit = Math.min(data.limit ?? 24, 30);
 
     const search = await gh<{ items: GHUser[] }>(
@@ -115,8 +96,9 @@ export const discoverFoundersOnGitHub = createServerFn({ method: "POST" })
       }),
     );
 
-    return {
-      query: q,
-      founders: results.filter((r): r is DiscoveredFounder => r !== null),
-    };
+    const founders = results.filter((r): r is DiscoveredFounder => r !== null);
+    if (search.items.length > 0 && founders.length === 0) {
+      throw new Error("GitHub rate limit reached. Try again later.");
+    }
+    return { query: q, founders, skipped: search.items.length - founders.length };
   });

@@ -28,6 +28,8 @@ const FounderSnapshot = z.object({
   radar: z.record(z.string(), z.number()).optional(),
 });
 
+export type FounderSnapshot = z.infer<typeof FounderSnapshot>;
+
 const AnalyzeInput = z.object({
   founder_key: z.string().min(1),
   snapshot: FounderSnapshot,
@@ -149,38 +151,6 @@ Return ONLY valid JSON matching this exact schema:
   ]
 }`;
 
-async function callGateway(apiKey: string, userPrompt: string): Promise<AnalysisResult> {
-  const res = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "Lovable-API-Key": apiKey,
-      "X-Lovable-AIG-SDK": "vercel-ai-sdk",
-    },
-    body: JSON.stringify({
-      model: "openai/gpt-5.4-mini",
-      messages: [
-        { role: "system", content: SYSTEM_PROMPT },
-        { role: "user", content: userPrompt },
-      ],
-      response_format: { type: "json_object" },
-    }),
-  });
-  if (res.status === 429) throw new Error("AI rate limit — please retry in a moment.");
-  if (res.status === 402) throw new Error("AI credits exhausted — top up in workspace billing.");
-  if (!res.ok) {
-    const body = await res.text().catch(() => "");
-    throw new Error(`AI gateway ${res.status}: ${body.slice(0, 200)}`);
-  }
-  const json = (await res.json()) as { choices: { message: { content: string } }[] };
-  const raw = json.choices[0]?.message?.content ?? "{}";
-  try {
-    return JSON.parse(raw) as AnalysisResult;
-  } catch {
-    throw new Error("AI returned non-JSON output");
-  }
-}
-
 export const analyzeFounder = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((data: unknown) => AnalyzeInput.parse(data))
@@ -209,7 +179,14 @@ export const analyzeFounder = createServerFn({ method: "POST" })
     };
 
     const userPrompt = `Founder record:\n${JSON.stringify(record, null, 2)}\n\nProduce the 8-layer scorecard. Score every axis independently, cite evidence for every strength/weakness, and enforce the trust gate.`;
-    const result = await callGateway(apiKey, userPrompt);
+    const { chatJson } = await import("./ai-gateway.server");
+    const result = (await chatJson(apiKey, SYSTEM_PROMPT, userPrompt)) as AnalysisResult;
+    // Without this, a malformed reply would be stored as a real score of 0.
+    for (const a of ["founder_axis", "market_axis", "idea_axis", "trust_axis"] as const) {
+      if (typeof result[a]?.score !== "number") {
+        throw new Error("The AI returned an incomplete analysis. Please try again.");
+      }
+    }
 
     // Recompute composite deterministically so we can trust it downstream.
     const founder = clamp(result.founder_axis?.score);
@@ -246,9 +223,12 @@ export const analyzeFounder = createServerFn({ method: "POST" })
         reason: a.reason ?? "",
       }));
 
-    await context.supabase.from("opportunity_scores").insert(opportunityRows);
+    const { error: axesError } = await context.supabase
+      .from("opportunity_scores")
+      .insert(opportunityRows);
+    if (axesError) throw new Error(`Couldn't save axis scores: ${axesError.message}`);
 
-    await context.supabase.from("founder_scores").insert({
+    const { error: scoreError } = await context.supabase.from("founder_scores").insert({
       user_id: context.userId,
       founder_key: data.founder_key,
       total: compositeTotal,
@@ -264,6 +244,7 @@ export const analyzeFounder = createServerFn({ method: "POST" })
       } as never,
       reason: result.composite.reason,
     });
+    if (scoreError) throw new Error(`Couldn't save composite score: ${scoreError.message}`);
 
     if (result.claims?.length) {
       await context.supabase.from("claims").insert(

@@ -1,7 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { Input } from "@/components/ui/input";
-import { Switch } from "@/components/ui/switch";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { toast } from "sonner";
+import { getThesis, saveThesis, type Thesis } from "@/lib/thesis.functions";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/settings")({
@@ -18,13 +21,74 @@ const sectorOptions = ["AI Infra", "Healthcare AI", "Fintech", "DevTools", "Bio 
 const geoOptions = ["North America", "Europe", "LatAm", "SEA", "India", "Africa"];
 const stageOptions = ["Pre-seed", "Seed", "Series A"];
 
+const EMPTY: Thesis = {
+  sectors: [],
+  geographies: [],
+  stages: [],
+  checkSize: null,
+  ownershipTarget: null,
+  risk: 50,
+};
+
 function Settings() {
-  const [sectors, setSectors] = useState(new Set(["AI Infra", "DevTools"]));
-  const [geos, setGeos] = useState(new Set(["North America", "Europe"]));
-  const [stages, setStages] = useState(new Set(["Seed"]));
-  const [check, setCheck] = useState("3");
-  const [ownership, setOwnership] = useState("10");
-  const [risk, setRisk] = useState(60);
+  const load = useServerFn(getThesis);
+  const query = useQuery({
+    queryKey: ["thesis"],
+    queryFn: () => load(),
+    refetchOnWindowFocus: false,
+  });
+
+  return (
+    <div className="mx-auto max-w-4xl px-4 py-6 sm:px-6 sm:py-8">
+      <div className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+        Settings
+      </div>
+      <h1 className="mt-1 text-2xl font-semibold tracking-tight sm:text-3xl">Investment thesis</h1>
+      {query.data !== undefined ? (
+        <ThesisForm initial={query.data ?? EMPTY} />
+      ) : (
+        <p className="mt-6 text-sm text-muted-foreground">
+          {query.error ? `Couldn't load your thesis: ${query.error.message}` : "Loading…"}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function ThesisForm({ initial }: { initial: Thesis }) {
+  const qc = useQueryClient();
+  const saveFn = useServerFn(saveThesis);
+  const [sectors, setSectors] = useState(new Set(initial.sectors));
+  const [geos, setGeos] = useState(new Set(initial.geographies));
+  const [stages, setStages] = useState(new Set(initial.stages));
+  const [check, setCheck] = useState(
+    initial.checkSize === null ? "" : String(initial.checkSize / 1_000_000),
+  );
+  const [ownership, setOwnership] = useState(
+    initial.ownershipTarget === null ? "" : String(initial.ownershipTarget),
+  );
+  const [risk, setRisk] = useState(initial.risk);
+
+  const save = useMutation({
+    mutationFn: (thesis: Thesis) => saveFn({ data: thesis }),
+    onSuccess: (_res, thesis) => {
+      qc.setQueryData(["thesis"], thesis);
+      toast.success("Thesis saved");
+    },
+    onError: (err: Error) => toast.error(err.message),
+  });
+
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    save.mutate({
+      sectors: [...sectors],
+      geographies: [...geos],
+      stages: [...stages],
+      checkSize: check === "" ? null : Math.round(Number(check) * 1_000_000),
+      ownershipTarget: ownership === "" ? null : Number(ownership),
+      risk,
+    });
+  }
 
   const toggle = (s: Set<string>, set: (v: Set<string>) => void, v: string) => {
     const n = new Set(s);
@@ -33,11 +97,8 @@ function Settings() {
   };
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-6 sm:px-6 sm:py-8">
-      <div className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Settings</div>
-      <h1 className="mt-1 text-2xl font-semibold tracking-tight sm:text-3xl">Workspace & thesis</h1>
-
-      <Section title="Investment thesis" subtitle="Every recommendation respects these parameters.">
+    <form onSubmit={handleSubmit}>
+      <Section title="What you invest in" subtitle="Used when writing investment memos.">
         <Field label="Preferred sectors">
           <div className="flex flex-wrap gap-2">
             {sectorOptions.map((s) => (
@@ -61,10 +122,10 @@ function Settings() {
         </Field>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Check size (USD, millions)">
-            <Input value={check} onChange={(e) => setCheck(e.target.value)} className="bg-surface" />
+            <Input type="number" min={0} max={2000} step="any" value={check} onChange={(e) => setCheck(e.target.value)} className="bg-surface" />
           </Field>
           <Field label="Ownership target (%)">
-            <Input value={ownership} onChange={(e) => setOwnership(e.target.value)} className="bg-surface" />
+            <Input type="number" min={0} max={100} step="any" value={ownership} onChange={(e) => setOwnership(e.target.value)} className="bg-surface" />
           </Field>
         </div>
         <Field label={`Risk tolerance · ${risk}/100`}>
@@ -79,34 +140,14 @@ function Settings() {
         </Field>
       </Section>
 
-      <Section title="Notifications" subtitle="Delivered to your inbox and workspace.">
-        <ToggleRow label="New founder matches your thesis" />
-        <ToggleRow label="Interview reminders (24h before)" />
-        <ToggleRow label="Memo ready for IC" defaultOn />
-        <ToggleRow label="Weekly pipeline digest" defaultOn />
-      </Section>
-
-      <Section title="AI & models" subtitle="Choose the default model for evaluation.">
-        <Field label="Default AI model">
-          <select className="h-10 w-full rounded-md border border-border bg-surface px-3 text-sm">
-            <option>New Founders default (auto)</option>
-            <option>High-fidelity (long-context)</option>
-            <option>Fast (throughput)</option>
-          </select>
-        </Field>
-      </Section>
-
-      <Section title="Organization" subtitle="Your workspace details.">
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Organization name">
-            <Input defaultValue="Sequoia Alpha Fund IV" className="bg-surface" />
-          </Field>
-          <Field label="Team members">
-            <Input defaultValue="12 members · 4 partners" className="bg-surface" readOnly />
-          </Field>
-        </div>
-      </Section>
-    </div>
+      <button
+        type="submit"
+        disabled={save.isPending}
+        className="mt-4 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90 disabled:opacity-60"
+      >
+        {save.isPending ? "Saving…" : "Save thesis"}
+      </button>
+    </form>
   );
 }
 
@@ -134,6 +175,8 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 function Chip({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
     <button
+      type="button"
+      aria-pressed={active}
       onClick={onClick}
       className={cn(
         "rounded-full border px-3 py-1 text-xs font-medium transition-colors",
@@ -144,15 +187,5 @@ function Chip({ active, onClick, children }: { active: boolean; onClick: () => v
     >
       {children}
     </button>
-  );
-}
-
-function ToggleRow({ label, defaultOn }: { label: string; defaultOn?: boolean }) {
-  const [on, setOn] = useState(!!defaultOn);
-  return (
-    <div className="flex items-center justify-between border-b border-border pb-3 last:border-0 last:pb-0">
-      <span className="text-sm">{label}</span>
-      <Switch checked={on} onCheckedChange={setOn} />
-    </div>
   );
 }

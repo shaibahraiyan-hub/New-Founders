@@ -1,34 +1,35 @@
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import {
   Radar, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, ResponsiveContainer,
 } from "recharts";
 import {
   ArrowLeft, MapPin, Globe, Mail, Github, GraduationCap, Newspaper,
   Rocket, Linkedin, CheckCircle2, AlertCircle, Clock, ExternalLink,
-  Brain, Pin, Plus, Sparkles, Filter,
+  Sparkles,
 } from "lucide-react";
 import { getFounder, getFounderMemory } from "@/features/founders/data";
-import type { Founder, MemoryEntry, MemoryCategory, MemorySource } from "@/features/founders/data";
-import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
-import { useServerFn } from "@tanstack/react-start";
-import { addMemory, listMemory, togglePinMemory, deleteMemory } from "@/lib/memory.functions";
-import { analyzeFounder, getLatestAnalysis } from "@/lib/scoring.functions";
-import { toast } from "sonner";
+import type { Founder } from "@/features/founders/data";
+import { useQuery } from "@tanstack/react-query";
+import { AIAnalysisCard } from "@/components/founder-analysis";
+import { MemoryTab } from "@/components/founder-memory";
+import { TrackedWorkspace } from "@/components/tracked-workspace";
 import { cn } from "@/lib/utils";
 import { enrichFounder, type EnrichResult } from "@/lib/enrich.functions";
+import { loadHandles } from "@/lib/founder-handles";
 
 
 export const Route = createFileRoute("/founders/$id")({
   loader: ({ params }) => {
     const f = getFounder(params.id);
-    if (!f) throw notFound();
-    return { founder: f };
+    // "gh-" ids are founders saved from GitHub; the rest are built-in samples.
+    if (!f && !params.id.startsWith("gh-")) throw notFound();
+    return { founder: f ?? null };
   },
   head: ({ loaderData }) => ({
     meta: [
-      { title: loaderData ? `${loaderData.founder.name} · New Founders` : "Founder · New Founders" },
-      { name: "description", content: loaderData?.founder.bio ?? "Founder workspace" },
+      { title: loaderData?.founder ? `${loaderData.founder.name} · New Founders` : "Founder · New Founders" },
+      { name: "description", content: loaderData?.founder?.bio ?? "Founder workspace" },
     ],
   }),
   notFoundComponent: () => (
@@ -37,14 +38,23 @@ export const Route = createFileRoute("/founders/$id")({
   errorComponent: () => (
     <div className="p-8 text-center text-muted-foreground">Failed to load founder.</div>
   ),
-  component: FounderWorkspace,
+  component: FounderPage,
 });
 
 const tabs = ["Overview", "Memory", "Research", "Evidence", "Interview", "Investment Memo", "Timeline"] as const;
 type Tab = (typeof tabs)[number];
 
-function FounderWorkspace() {
+function FounderPage() {
   const { founder } = Route.useLoaderData();
+  const { id } = Route.useParams();
+  return founder ? (
+    <SampleWorkspace key={id} founder={founder} />
+  ) : (
+    <TrackedWorkspace key={id} founderKey={id} />
+  );
+}
+
+function SampleWorkspace({ founder }: { founder: Founder }) {
   const [tab, setTab] = useState<Tab>("Overview");
 
   return (
@@ -55,6 +65,11 @@ function FounderWorkspace() {
       >
         <ArrowLeft className="h-3.5 w-3.5" /> All founders
       </Link>
+
+      <div className="mt-3 rounded-md border border-[color:var(--warning)]/40 bg-[color:var(--warning)]/10 px-3 py-2 text-xs text-foreground">
+        Sample profile. This person, their scores and their memo are made up. Save a real founder
+        from Sourcing to run the full workflow.
+      </div>
 
       <FounderHeader founder={founder} />
 
@@ -80,7 +95,7 @@ function FounderWorkspace() {
 
       <div className="mt-6">
         {tab === "Overview" && <OverviewTab founder={founder} />}
-        {tab === "Memory" && <MemoryTab founder={founder} />}
+        {tab === "Memory" && <MemoryTab founder={founder} seed={getFounderMemory(founder.id)} />}
         {tab === "Research" && <ResearchTab founder={founder} />}
         {tab === "Evidence" && <EvidenceTab founder={founder} />}
         {tab === "Interview" && <InterviewTab founder={founder} />}
@@ -155,7 +170,20 @@ function OverviewTab({ founder }: { founder: Founder }) {
 
   return (
     <div className="space-y-4">
-      <AIAnalysisCard founder={founder} />
+      <AIAnalysisCard
+        snapshot={{
+          id: founder.id,
+          name: founder.name,
+          company: founder.company,
+          role: founder.role,
+          industry: founder.industry,
+          stage: founder.stage,
+          country: founder.country,
+          bio: founder.bio,
+          research: founder.research as unknown as Record<string, unknown>,
+          radar: founder.radar as unknown as Record<string, number>,
+        }}
+      />
       <div className="grid gap-4 lg:grid-cols-[1.2fr_1fr]">
         <div className="rounded-xl border border-border bg-card p-5">
           <div className="text-sm font-semibold tracking-tight">Founder profile radar</div>
@@ -201,176 +229,6 @@ function OverviewTab({ founder }: { founder: Founder }) {
   );
 }
 
-function AIAnalysisCard({ founder }: { founder: Founder }) {
-  const qc = useQueryClient();
-  const analyzeFn = useServerFn(analyzeFounder);
-  const getFn = useServerFn(getLatestAnalysis);
-
-  const { data: latest, isLoading } = useQuery({
-    queryKey: ["analysis", founder.id],
-    queryFn: () => getFn({ data: { founder_key: founder.id } }),
-  });
-
-  const mut = useMutation({
-    mutationFn: () =>
-      analyzeFn({
-        data: {
-          founder_key: founder.id,
-          snapshot: {
-            id: founder.id,
-            name: founder.name,
-            company: founder.company,
-            role: founder.role,
-            industry: founder.industry,
-            stage: founder.stage,
-            country: founder.country,
-            bio: founder.bio,
-            research: founder.research as unknown as Record<string, unknown>,
-            radar: founder.radar as unknown as Record<string, number>,
-          },
-        },
-      }),
-    onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: ["analysis", founder.id] });
-      toast.success("AI analysis complete");
-    },
-    onError: (err: Error) => toast.error(err.message),
-  });
-
-  const hasResults = latest?.composite || latest?.axes.founder || latest?.axes.market || latest?.axes.idea;
-
-  return (
-    <div className="rounded-xl border border-border bg-card p-5">
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <Sparkles className="h-4 w-4 text-primary" />
-          <div>
-            <div className="text-sm font-semibold tracking-tight">AI Analysis</div>
-            <div className="text-xs text-muted-foreground">
-              GPT-5.4-mini · 3-axis scoring · never averaged
-            </div>
-          </div>
-        </div>
-        <button
-          onClick={() => mut.mutate()}
-          disabled={mut.isPending}
-          className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-60"
-        >
-          <Sparkles className="h-3.5 w-3.5" />
-          {mut.isPending ? "Analyzing…" : hasResults ? "Re-analyze" : "Run AI Analysis"}
-        </button>
-      </div>
-
-      {isLoading && !hasResults && (
-        <div className="mt-4 text-xs text-muted-foreground">Loading previous analysis…</div>
-      )}
-
-      {!isLoading && !hasResults && !mut.isPending && (
-        <p className="mt-4 text-sm text-muted-foreground">
-          No analysis yet. Click <span className="font-medium text-foreground">Run AI Analysis</span> to score this founder across
-          Founder, Market, and Idea-vs-market — with cited evidence and an explanation for every score.
-        </p>
-      )}
-
-      {hasResults && (
-        <div className="mt-4 space-y-4">
-          <div className="grid gap-3 sm:grid-cols-3">
-            <AxisTile label="Founder" axis={latest?.axes.founder} />
-            <AxisTile label="Market" axis={latest?.axes.market} />
-            <AxisTile label="Idea vs Market" axis={latest?.axes.idea} />
-          </div>
-
-          {latest?.composite && (
-            <div className="rounded-lg border border-border bg-background/50 p-4">
-              <div className="flex items-baseline justify-between">
-                <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                  Composite score
-                </div>
-                <div className="text-2xl font-semibold text-primary">
-                  {latest.composite.total}
-                  <span className="text-sm text-muted-foreground">/100</span>
-                </div>
-              </div>
-              <p className="mt-2 text-sm leading-relaxed text-foreground">
-                {latest.composite.reason}
-              </p>
-              {latest.composite.components && (
-                <div className="mt-3 grid gap-1.5 sm:grid-cols-2">
-                  {Object.entries(latest.composite.components as Record<string, { value: number; reason: string }>).map(
-                    ([k, v]) => (
-                      <div key={k} className="flex items-start gap-2 text-xs">
-                        <span className="mt-0.5 shrink-0 rounded bg-primary/10 px-1.5 py-0.5 font-mono font-semibold text-primary">
-                          {v.value}
-                        </span>
-                        <div>
-                          <span className="font-medium capitalize text-foreground">{k}</span>
-                          <span className="text-muted-foreground"> — {v.reason}</span>
-                        </div>
-                      </div>
-                    ),
-                  )}
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function AxisTile({
-  label,
-  axis,
-}: {
-  label: string;
-  axis:
-    | {
-        score: number;
-        confidence: number;
-        strengths: string[] | null;
-        weaknesses: string[] | null;
-        evidence: string[] | null;
-        reason: string | null;
-      }
-    | null
-    | undefined;
-}) {
-  if (!axis) {
-    return (
-      <div className="rounded-lg border border-dashed border-border p-3 text-xs text-muted-foreground">
-        {label}: not scored yet
-      </div>
-    );
-  }
-  return (
-    <div className="rounded-lg border border-border bg-background/50 p-3">
-      <div className="flex items-baseline justify-between">
-        <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</div>
-        <div className="text-lg font-semibold text-foreground">
-          {axis.score}
-          <span className="text-xs text-muted-foreground">/100</span>
-        </div>
-      </div>
-      <div className="mt-1 text-[11px] text-muted-foreground">Confidence {axis.confidence}%</div>
-      {axis.reason && <p className="mt-2 text-xs leading-relaxed text-foreground/90">{axis.reason}</p>}
-      {axis.evidence && axis.evidence.length > 0 && (
-        <div className="mt-2 flex flex-wrap gap-1">
-          {axis.evidence.slice(0, 4).map((e, i) => (
-            <span
-              key={i}
-              className="rounded-full border border-border bg-card px-2 py-0.5 text-[10px] text-muted-foreground"
-              title={e}
-            >
-              {e.length > 40 ? `${e.slice(0, 40)}…` : e}
-            </span>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
 function Row({ k, v }: { k: string; v: string }) {
   return (
     <div className="flex items-center justify-between border-b border-border pb-2 last:border-0 last:pb-0">
@@ -382,19 +240,18 @@ function Row({ k, v }: { k: string; v: string }) {
 
 function ResearchTab({ founder }: { founder: Founder }) {
   const r = founder.research;
-  const { data: live, isFetching, error, refetch } = useQuery<EnrichResult>({
-    queryKey: ["enrich", founder.id, founder.name],
-    queryFn: async () => {
-      let handles: { githubHandle?: string; scholarId?: string } = {};
-      try {
-        const raw = typeof window !== "undefined" ? localStorage.getItem("vc-brain:handles") : null;
-        if (raw) {
-          const all = JSON.parse(raw) as Record<string, { githubHandle?: string; scholarId?: string }>;
-          handles = all[founder.id] ?? {};
-        }
-      } catch {}
-      return enrichFounder({ data: { name: founder.name, ...handles } });
-    },
+  const [handles] = useState(() => loadHandles()[founder.id] ?? {});
+  const {
+    data: live,
+    isFetching,
+    error,
+    refetch,
+  } = useQuery<EnrichResult>({
+    queryKey: ["enrich", founder.id, founder.name, handles.github, handles.scholar],
+    queryFn: () =>
+      enrichFounder({
+        data: { name: founder.name, githubHandle: handles.github, scholarId: handles.scholar },
+      }),
     staleTime: 1000 * 60 * 30,
     refetchOnWindowFocus: false,
   });
@@ -697,316 +554,6 @@ function TimelineTab({ founder }: { founder: Founder }) {
       <div className="mt-4 flex items-center gap-1 text-xs text-muted-foreground">
         <ExternalLink className="h-3 w-3" /> All timestamps normalized to founder's local timezone.
       </div>
-    </div>
-  );
-}
-
-// ================= Memory Tab =================
-
-const MEMORY_CATEGORIES: MemoryCategory[] = [
-  "Background", "Skill", "Motivation", "Risk", "Network", "Preference", "Milestone", "Signal",
-];
-
-const MEMORY_SOURCES: MemorySource[] = [
-  "Interview", "Research", "Evidence", "Email", "Manual", "Memo", "Meeting",
-];
-
-const CATEGORY_STYLE: Record<MemoryCategory, string> = {
-  Background: "bg-blue-500/10 text-blue-600 border-blue-500/20",
-  Skill: "bg-emerald-500/10 text-emerald-600 border-emerald-500/20",
-  Motivation: "bg-purple-500/10 text-purple-600 border-purple-500/20",
-  Risk: "bg-red-500/10 text-red-600 border-red-500/20",
-  Network: "bg-cyan-500/10 text-cyan-600 border-cyan-500/20",
-  Preference: "bg-amber-500/10 text-amber-600 border-amber-500/20",
-  Milestone: "bg-primary/10 text-primary border-primary/20",
-  Signal: "bg-fuchsia-500/10 text-fuchsia-600 border-fuchsia-500/20",
-};
-
-function fmtDate(iso: string) {
-  const d = new Date(iso);
-  return d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
-}
-
-type DbMemory = {
-  id: string;
-  category: string;
-  source: string;
-  content: string;
-  summary: string | null;
-  confidence: number;
-  pinned: boolean;
-  created_at: string;
-};
-
-function toDisplay(rows: DbMemory[]): MemoryEntry[] {
-  const cap = (s: string) => (s.charAt(0).toUpperCase() + s.slice(1)) as MemoryCategory;
-  return rows.map((r) => ({
-    id: r.id,
-    category: cap(r.category) as MemoryCategory,
-    source: cap(r.source) as MemorySource,
-    sourceRef: r.summary ?? undefined,
-    content: r.content,
-    confidence: r.confidence,
-    pinned: r.pinned,
-    createdAt: r.created_at,
-  }));
-}
-
-function MemoryTab({ founder }: { founder: Founder }) {
-  const qc = useQueryClient();
-  const seed = useMemo(() => getFounderMemory(founder.id), [founder.id]);
-  const listFn = useServerFn(listMemory);
-  const addFn = useServerFn(addMemory);
-  const togglePinFn = useServerFn(togglePinMemory);
-  const deleteFn = useServerFn(deleteMemory);
-
-  const query = useQuery({
-    queryKey: ["memory", founder.id],
-    queryFn: () => listFn({ data: { founder_key: founder.id } }),
-  });
-
-  const dbEntries = query.data ? toDisplay(query.data as DbMemory[]) : [];
-  const entries: MemoryEntry[] = dbEntries.length > 0 ? dbEntries : seed;
-
-  const [filter, setFilter] = useState<MemoryCategory | "All">("All");
-  const [search, setSearch] = useState("");
-  const [draft, setDraft] = useState("");
-  const [draftCategory, setDraftCategory] = useState<MemoryCategory>("Signal");
-  const [draftSource, setDraftSource] = useState<MemorySource>("Manual");
-  const [saving, setSaving] = useState(false);
-
-  const filtered = useMemo(() => {
-    return entries
-      .filter((e) => (filter === "All" ? true : e.category === filter))
-      .filter((e) => (search ? e.content.toLowerCase().includes(search.toLowerCase()) : true))
-      .sort((a, b) => (Number(!!b.pinned) - Number(!!a.pinned)) || (b.createdAt.localeCompare(a.createdAt)));
-  }, [entries, filter, search]);
-
-  const stats = useMemo(() => {
-    const total = entries.length;
-    const pinned = entries.filter((e) => e.pinned).length;
-    const avgConfidence = Math.round(entries.reduce((s, e) => s + e.confidence, 0) / Math.max(1, total));
-    const risks = entries.filter((e) => e.category === "Risk").length;
-    return { total, pinned, avgConfidence, risks };
-  }, [entries]);
-
-  const handleAdd = async () => {
-    if (!draft.trim() || saving) return;
-    setSaving(true);
-    try {
-      await addFn({
-        data: {
-          founder_key: founder.id,
-          category: draftCategory.toLowerCase() as "background",
-          source: draftSource.toLowerCase(),
-          content: draft.trim(),
-          confidence: 80,
-          metadata: {},
-          pinned: false,
-        },
-      });
-      setDraft("");
-      await qc.invalidateQueries({ queryKey: ["memory", founder.id] });
-      toast.success("Memory saved");
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Save failed");
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const togglePin = async (id: string) => {
-    const entry = dbEntries.find((e) => e.id === id);
-    if (!entry) return; // seed entries aren't persisted yet
-    try {
-      await togglePinFn({ data: { id, pinned: !entry.pinned } });
-      await qc.invalidateQueries({ queryKey: ["memory", founder.id] });
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Update failed");
-    }
-  };
-
-  const removeEntry = async (id: string) => {
-    if (!dbEntries.find((e) => e.id === id)) return;
-    try {
-      await deleteFn({ data: { id } });
-      await qc.invalidateQueries({ queryKey: ["memory", founder.id] });
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Delete failed");
-    }
-  };
-  void removeEntry;
-
-  return (
-    <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
-      <div className="space-y-4">
-        <div className="rounded-xl border border-border bg-card p-4">
-          <div className="mb-3 flex items-center gap-2">
-            <div className="grid h-8 w-8 place-items-center rounded-md bg-primary/10 text-primary">
-              <Sparkles className="h-4 w-4" />
-            </div>
-            <div>
-              <div className="text-sm font-semibold">Add to founder memory</div>
-              <div className="text-xs text-muted-foreground">
-                Anything captured here is retrieved during scoring, screening, and interviews.
-              </div>
-            </div>
-          </div>
-          <textarea
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            placeholder={`What did you just learn about ${founder.name}?`}
-            className="min-h-[80px] w-full resize-none rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:border-primary"
-          />
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            <select
-              value={draftCategory}
-              onChange={(e) => setDraftCategory(e.target.value as MemoryCategory)}
-              className="rounded-md border border-border bg-background px-2 py-1.5 text-xs"
-            >
-              {MEMORY_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
-            </select>
-            <select
-              value={draftSource}
-              onChange={(e) => setDraftSource(e.target.value as MemorySource)}
-              className="rounded-md border border-border bg-background px-2 py-1.5 text-xs"
-            >
-              {MEMORY_SOURCES.map((s) => <option key={s} value={s}>{s}</option>)}
-            </select>
-            <button
-              onClick={handleAdd}
-              disabled={!draft.trim()}
-              className="ml-auto inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground disabled:opacity-40"
-            >
-              <Plus className="h-3.5 w-3.5" /> Save memory
-            </button>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-2 py-1.5 text-xs text-muted-foreground">
-            <Filter className="h-3.5 w-3.5" /> Filter
-          </div>
-          <button
-            onClick={() => setFilter("All")}
-            className={cn(
-              "rounded-md border px-2 py-1 text-xs",
-              filter === "All" ? "border-primary bg-primary/10 text-primary" : "border-border text-muted-foreground hover:text-foreground",
-            )}
-          >
-            All · {entries.length}
-          </button>
-          {MEMORY_CATEGORIES.map((c) => {
-            const n = entries.filter((e) => e.category === c).length;
-            if (!n) return null;
-            return (
-              <button
-                key={c}
-                onClick={() => setFilter(c)}
-                className={cn(
-                  "rounded-md border px-2 py-1 text-xs",
-                  filter === c ? "border-primary bg-primary/10 text-primary" : "border-border text-muted-foreground hover:text-foreground",
-                )}
-              >
-                {c} · {n}
-              </button>
-            );
-          })}
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search memory…"
-            className="ml-auto w-48 rounded-md border border-border bg-card px-2 py-1.5 text-xs outline-none focus:border-primary"
-          />
-        </div>
-
-        <div className="space-y-2">
-          {filtered.length === 0 && (
-            <div className="rounded-lg border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
-              No memories match this filter yet.
-            </div>
-          )}
-          {filtered.map((entry) => (
-            <div key={entry.id} className="group rounded-lg border border-border bg-card p-4">
-              <div className="flex items-start gap-3">
-                <div className={cn("mt-0.5 shrink-0 rounded-md border px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide", CATEGORY_STYLE[entry.category])}>
-                  {entry.category}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="text-sm text-foreground">{entry.content}</div>
-                  <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
-                    <span className="inline-flex items-center gap-1"><Brain className="h-3 w-3" /> {entry.source}{entry.sourceRef ? ` · ${entry.sourceRef}` : ""}</span>
-                    <span className="inline-flex items-center gap-1"><Clock className="h-3 w-3" /> {fmtDate(entry.createdAt)}</span>
-                    <span className="inline-flex items-center gap-1">
-                      <span className="h-1.5 w-16 overflow-hidden rounded-full bg-muted">
-                        <span className="block h-full bg-primary" style={{ width: `${entry.confidence}%` }} />
-                      </span>
-                      {entry.confidence}% confidence
-                    </span>
-                  </div>
-                </div>
-                <button
-                  onClick={() => togglePin(entry.id)}
-                  className={cn(
-                    "shrink-0 rounded-md p-1.5 text-muted-foreground opacity-0 transition group-hover:opacity-100",
-                    entry.pinned && "text-primary opacity-100",
-                  )}
-                  aria-label={entry.pinned ? "Unpin" : "Pin"}
-                >
-                  <Pin className={cn("h-3.5 w-3.5", entry.pinned && "fill-current")} />
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      <aside className="space-y-3">
-        <div className="rounded-xl border border-border bg-card p-4">
-          <div className="text-xs uppercase tracking-wider text-muted-foreground">Memory index</div>
-          <div className="mt-3 grid grid-cols-2 gap-3">
-            <Stat label="Entries" value={stats.total} />
-            <Stat label="Pinned" value={stats.pinned} />
-            <Stat label="Avg confidence" value={`${stats.avgConfidence}%`} />
-            <Stat label="Risk flags" value={stats.risks} />
-          </div>
-        </div>
-        <div className="rounded-xl border border-border bg-card p-4">
-          <div className="flex items-center gap-2 text-xs uppercase tracking-wider text-muted-foreground">
-            <Sparkles className="h-3.5 w-3.5" /> AI synthesis
-          </div>
-          <p className="mt-2 text-sm text-foreground/90">
-            {founder.name} shows strong signal on domain depth and execution velocity. The dominant risk pattern is first-time-CEO GTM. Recommend probing pricing conviction and hiring plan in the next interview.
-          </p>
-          <div className="mt-3 text-[11px] text-muted-foreground">
-            Synthesized from {stats.total} memory entries · updated {fmtDate(new Date().toISOString())}
-          </div>
-        </div>
-        <div className="rounded-xl border border-border bg-card p-4">
-          <div className="text-xs uppercase tracking-wider text-muted-foreground">Sources</div>
-          <div className="mt-3 space-y-1.5 text-xs">
-            {MEMORY_SOURCES.map((s) => {
-              const n = entries.filter((e) => e.source === s).length;
-              if (!n) return null;
-              return (
-                <div key={s} className="flex items-center justify-between">
-                  <span className="text-muted-foreground">{s}</span>
-                  <span className="font-medium text-foreground">{n}</span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </aside>
-    </div>
-  );
-}
-
-function Stat({ label, value }: { label: string; value: string | number }) {
-  return (
-    <div className="rounded-lg border border-border bg-background p-3">
-      <div className="text-[10px] uppercase tracking-wider text-muted-foreground">{label}</div>
-      <div className="mt-1 text-lg font-semibold text-foreground">{value}</div>
     </div>
   );
 }

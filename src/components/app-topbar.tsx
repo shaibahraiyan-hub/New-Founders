@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
-import { Bell, LogOut, Search, User } from "lucide-react";
+import { LogOut, User } from "lucide-react";
 import { SidebarTrigger } from "@/components/ui/sidebar";
-import { Input } from "@/components/ui/input";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -55,22 +54,7 @@ export function AppTopbar() {
       <SidebarTrigger className="text-muted-foreground hover:text-foreground" />
       <div className="hidden text-xs text-muted-foreground sm:block">{today}</div>
 
-      <div className="relative ml-auto w-full max-w-md">
-        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          placeholder="Search founders, companies, memos..."
-          className="h-9 border-border bg-surface pl-9 text-sm placeholder:text-muted-foreground focus-visible:ring-primary/40"
-        />
-        <kbd className="pointer-events-none absolute right-2 top-1/2 hidden -translate-y-1/2 rounded border border-border bg-background px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground sm:inline-block">
-          ⌘K
-        </kbd>
-      </div>
-
-      <button className="relative grid h-9 w-9 shrink-0 place-items-center rounded-md border border-border bg-surface text-muted-foreground transition-colors hover:text-foreground">
-        <Bell className="h-4 w-4" />
-        <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-primary" />
-      </button>
-
+      <div className="ml-auto" />
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <button className="hidden h-9 w-9 shrink-0 place-items-center rounded-full bg-primary/15 text-xs font-semibold text-primary transition-opacity hover:opacity-90 sm:grid">

@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
 /* ---------- Types ---------- */
 export type GithubSignal = {
@@ -38,7 +39,14 @@ export type EnrichResult = {
 };
 
 /* ---------- Helpers ---------- */
-const GH_HEADERS = { Accept: "application/vnd.github+json", "User-Agent": "VC-Brain-Enrich/1.0" };
+function ghHeaders(): Record<string, string> {
+  const token = process.env.GITHUB_TOKEN;
+  return {
+    Accept: "application/vnd.github+json",
+    "User-Agent": "VC-Brain-Enrich/1.0",
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+}
 const S2 = "https://api.semanticscholar.org/graph/v1";
 
 function nameSimilarity(a: string, b: string): number {
@@ -61,14 +69,14 @@ async function fetchGithub(name: string, handleOverride?: string): Promise<{ sig
 
     if (!login) {
       const q = encodeURIComponent(`${name} in:fullname`);
-      const res = await fetch(`https://api.github.com/search/users?q=${q}&per_page=5`, { headers: GH_HEADERS });
+      const res = await fetch(`https://api.github.com/search/users?q=${q}&per_page=5`, { headers: ghHeaders() });
       if (!res.ok) return { signal: null, candidates: [], error: `GitHub search ${res.status}` };
       const data = (await res.json()) as { items?: { login: string; avatar_url: string }[] };
       const items = data.items ?? [];
       // enrich each candidate lightly for confidence
       const detailed = await Promise.all(
         items.slice(0, 5).map(async (u) => {
-          const r = await fetch(`https://api.github.com/users/${u.login}`, { headers: GH_HEADERS });
+          const r = await fetch(`https://api.github.com/users/${u.login}`, { headers: ghHeaders() });
           if (!r.ok) return null;
           const d = (await r.json()) as { login: string; name: string | null; avatar_url: string; bio: string | null };
           return { login: d.login, name: d.name, avatar: d.avatar_url, bio: d.bio };
@@ -86,8 +94,8 @@ async function fetchGithub(name: string, handleOverride?: string): Promise<{ sig
     }
 
     const [userRes, reposRes] = await Promise.all([
-      fetch(`https://api.github.com/users/${login}`, { headers: GH_HEADERS }),
-      fetch(`https://api.github.com/users/${login}/repos?per_page=100&sort=updated`, { headers: GH_HEADERS }),
+      fetch(`https://api.github.com/users/${encodeURIComponent(login)}`, { headers: ghHeaders() }),
+      fetch(`https://api.github.com/users/${encodeURIComponent(login)}/repos?per_page=100&sort=updated`, { headers: ghHeaders() }),
     ]);
     if (!userRes.ok) return { signal: null, candidates, error: `GitHub user ${userRes.status}` };
     const user = (await userRes.json()) as {
@@ -155,8 +163,8 @@ async function fetchScholar(name: string, authorIdOverride?: string): Promise<{ 
     }
 
     const [authorRes, papersRes] = await Promise.all([
-      fetch(`${S2}/author/${authorId}?fields=name,affiliations,paperCount,citationCount,hIndex`),
-      fetch(`${S2}/author/${authorId}/papers?limit=5&fields=title,year,citationCount,venue`),
+      fetch(`${S2}/author/${encodeURIComponent(authorId)}?fields=name,affiliations,paperCount,citationCount,hIndex`),
+      fetch(`${S2}/author/${encodeURIComponent(authorId)}/papers?limit=5&fields=title,year,citationCount,venue`),
     ]);
     if (!authorRes.ok) return { signal: null, candidates, error: `S2 author ${authorRes.status}` };
     const author = (await authorRes.json()) as {
@@ -197,6 +205,7 @@ const EnrichInput = z.object({
 });
 
 export const enrichFounder = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) => EnrichInput.parse(input))
   .handler(async ({ data }): Promise<EnrichResult> => {
     const [gh, sc] = await Promise.all([

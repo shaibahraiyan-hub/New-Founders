@@ -1,10 +1,13 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { useQuery, useMutation } from "@tanstack/react-query";
-import { CheckCircle2, AlertTriangle, RefreshCw, Sparkles, Github } from "lucide-react";
-import { discoverFoundersOnGitHub, type DiscoveredFounder } from "@/lib/discover.functions";
-import { analyzeFounder } from "@/lib/scoring.functions";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { AlertTriangle, CheckCircle2, Github, Sparkles } from "lucide-react";
+import { TrackedStatus } from "@/components/tracked-card";
+import { TRACKED_KEY, useTrackedFounders } from "@/hooks/use-tracked-founders";
+import { toSnapshot } from "@/lib/founder-snapshot";
+import { analyzeFounder, getLatestAnalysis } from "@/lib/scoring.functions";
+import type { TrackedFounder } from "@/lib/tracked.functions";
 
 export const Route = createFileRoute("/screening")({
   head: () => ({
@@ -24,60 +27,32 @@ type AxisView = {
   evidence: string[];
 };
 
-type PanelSet = { founder: AxisView; market: AxisView; idea: AxisView } | null;
-
 function Screening() {
-  const discover = useServerFn(discoverFoundersOnGitHub);
-  const analyze = useServerFn(analyzeFounder);
-  const { data, isLoading, isError, refetch, isFetching } = useQuery({
-    queryKey: ["screening-live-founders"],
-    queryFn: () => discover({ data: { minFollowers: 200, limit: 8 } }),
-    staleTime: 1000 * 60 * 10,
-  });
-  const live = data?.founders ?? [];
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const selected = live.find((f) => f.id === selectedId) ?? live[0] ?? null;
-  const [results, setResults] = useState<Record<string, PanelSet>>({});
+  const query = useTrackedFounders();
+  const founders = query.data ?? [];
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const selected = founders.find((f) => f.founderKey === selectedKey) ?? founders[0] ?? null;
 
+  const qc = useQueryClient();
+  const analyzeFn = useServerFn(analyzeFounder);
+  const latestFn = useServerFn(getLatestAnalysis);
+  const latest = useQuery({
+    queryKey: ["analysis", selected?.founderKey],
+    queryFn: () => latestFn({ data: { founder_key: selected!.founderKey } }),
+    enabled: selected !== null,
+  });
   const mutation = useMutation({
-    mutationFn: async (f: DiscoveredFounder) => {
-      const res = await analyze({
-        data: {
-          founder_key: f.id,
-          snapshot: {
-            id: f.id,
-            name: f.name,
-            company: f.company || f.topRepo?.name || "Independent",
-            role: "Founder / Builder",
-            country: f.location || undefined,
-            bio: f.bio || undefined,
-            research: {
-              github: {
-                login: f.login,
-                followers: f.followers,
-                public_repos: f.publicRepos,
-                url: f.htmlUrl,
-                top_repo: f.topRepo,
-              },
-            },
-          },
-        },
-      });
-      return { id: f.id, res };
-    },
-    onSuccess: ({ id, res }) => {
-      setResults((prev) => ({
-        ...prev,
-        [id]: {
-          founder: axis(res.founder_axis),
-          market: axis(res.market_axis),
-          idea: axis(res.idea_axis),
-        },
-      }));
+    mutationFn: (f: TrackedFounder) =>
+      analyzeFn({ data: { founder_key: f.founderKey, snapshot: toSnapshot(f) } }),
+    onSuccess: async (_res, f) => {
+      await qc.invalidateQueries({ queryKey: ["analysis", f.founderKey] });
+      await qc.invalidateQueries({ queryKey: TRACKED_KEY });
     },
   });
 
-  const current = selected ? results[selected.id] : null;
+  const axes = latest.data?.axes;
+  const current = axes?.founder ? axes : null;
+  const company = selected?.profile.company || selected?.profile.login || "";
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8">
@@ -90,37 +65,21 @@ function Screening() {
             Independent evaluation
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Live founders from GitHub. Run AI screening to score three independent panels — never averaged.
+            Score each saved founder on separate founder, market and idea panels.
           </p>
         </div>
-        <button
-          onClick={() => refetch()}
-          className="inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1.5 text-xs text-muted-foreground hover:bg-accent/10 hover:text-foreground"
-        >
-          <RefreshCw className="h-3.5 w-3.5" />
-          {isFetching ? "Refreshing…" : "Refresh founders"}
-        </button>
       </div>
 
-      {isLoading && (
-        <div className="mt-6 rounded-lg border border-border bg-card p-6 text-center text-sm text-muted-foreground">
-          Fetching live founders from GitHub…
-        </div>
-      )}
-      {isError && (
-        <div className="mt-6 rounded-lg border border-destructive/40 bg-card p-4 text-sm text-destructive">
-          Couldn't load live founders. GitHub may be rate-limiting — try again in a minute.
-        </div>
-      )}
+      {founders.length === 0 && <TrackedStatus query={query} />}
 
-      {live.length > 0 && (
+      {founders.length > 0 && (
         <div className="mt-5 flex flex-wrap gap-2">
-          {live.map((x) => {
-            const active = (selected?.id ?? live[0].id) === x.id;
+          {founders.map((x) => {
+            const active = selected?.founderKey === x.founderKey;
             return (
               <button
-                key={x.id}
-                onClick={() => setSelectedId(x.id)}
+                key={x.founderKey}
+                onClick={() => setSelectedKey(x.founderKey)}
                 className={
                   "inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors " +
                   (active
@@ -128,8 +87,8 @@ function Screening() {
                     : "border-border bg-surface text-muted-foreground hover:text-foreground")
                 }
               >
-                <img src={x.avatarUrl} alt="" className="h-4 w-4 rounded-full" />
-                {x.name} · @{x.login}
+                <img src={x.profile.avatarUrl} alt="" className="h-4 w-4 rounded-full" />
+                {x.profile.name}
               </button>
             );
           })}
@@ -140,15 +99,15 @@ function Screening() {
         <div className="mt-6 rounded-xl border border-border bg-card p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
-              <img src={selected.avatarUrl} alt={selected.name} className="h-10 w-10 rounded-full" />
+              <img src={selected.profile.avatarUrl} alt={selected.profile.name} className="h-10 w-10 rounded-full" />
               <div>
-                <div className="text-sm font-semibold">{selected.name}</div>
+                <div className="text-sm font-semibold">{selected.profile.name}</div>
                 <div className="text-xs text-muted-foreground">
-                  {selected.bio || `@${selected.login} · ${selected.followers} followers`}
+                  {selected.profile.bio || `@${selected.profile.login} · ${selected.profile.followers} followers`}
                 </div>
               </div>
               <a
-                href={selected.htmlUrl}
+                href={selected.profile.htmlUrl}
                 target="_blank"
                 rel="noreferrer"
                 className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-1 text-[11px] text-muted-foreground hover:text-foreground"
@@ -176,14 +135,18 @@ function Screening() {
       <div className="mt-6 grid gap-4 lg:grid-cols-3">
         {current ? (
           <>
-            <Panel title="Founder" axisView={current.founder} company={selected?.company || selected?.login || ""} />
-            <Panel title="Market" axisView={current.market} company={selected?.company || selected?.login || ""} />
-            <Panel title="Idea vs Market" axisView={current.idea} company={selected?.company || selected?.login || ""} />
+            <Panel title="Founder" axisView={axis(current.founder)} company={company} />
+            <Panel title="Market" axisView={axis(current.market)} company={company} />
+            <Panel title="Idea vs Market" axisView={axis(current.idea)} company={company} />
           </>
         ) : (
           <div className="lg:col-span-3 rounded-xl border border-dashed border-border bg-card/40 p-10 text-center text-sm text-muted-foreground">
             {selected
-              ? "Run AI screening to score this founder across three independent panels."
+              ? latest.isLoading
+                ? "Loading previous results…"
+                : latest.error
+                  ? `Couldn't load results: ${latest.error.message}`
+                  : "Run AI screening to score this founder on all three panels."
               : "Select a founder above to begin."}
           </div>
         )}
@@ -194,7 +157,7 @@ function Screening() {
 
 function axis(a: {
   score?: number; confidence?: number; strengths?: string[]; weaknesses?: string[]; evidence?: string[];
-} | undefined): AxisView {
+} | null): AxisView {
   return {
     score: Math.max(0, Math.min(100, Math.round(a?.score ?? 0))),
     confidence: Math.max(0, Math.min(100, Math.round(a?.confidence ?? 0))),
