@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as DiligenceRouteImport } from './routes/diligence'
 import { Route as FoundersRouteImport } from './routes/founders'
+import { Route as MyStartupRouteImport } from './routes/my-startup'
 import { Route as ScreeningRouteImport } from './routes/screening'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
@@ -32,6 +33,11 @@ const DiligenceRoute = DiligenceRouteImport.update({
 const FoundersRoute = FoundersRouteImport.update({
   id: '/founders',
   path: '/founders',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MyStartupRoute = MyStartupRouteImport.update({
+  id: '/my-startup',
+  path: '/my-startup',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ScreeningRoute = ScreeningRouteImport.update({
@@ -69,6 +75,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/diligence': typeof DiligenceRoute
   '/founders': typeof FoundersRouteWithChildren
+  '/my-startup': typeof MyStartupRoute
   '/screening': typeof ScreeningRoute
   '/settings': typeof SettingsRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
@@ -79,6 +86,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/diligence': typeof DiligenceRoute
+  '/my-startup': typeof MyStartupRoute
   '/screening': typeof ScreeningRoute
   '/settings': typeof SettingsRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
@@ -91,6 +99,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/diligence': typeof DiligenceRoute
   '/founders': typeof FoundersRouteWithChildren
+  '/my-startup': typeof MyStartupRoute
   '/screening': typeof ScreeningRoute
   '/settings': typeof SettingsRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
@@ -104,6 +113,7 @@ export interface FileRouteTypes {
     | '/'
     | '/diligence'
     | '/founders'
+    | '/my-startup'
     | '/screening'
     | '/settings'
     | '/sitemap.xml'
@@ -114,6 +124,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/diligence'
+    | '/my-startup'
     | '/screening'
     | '/settings'
     | '/sitemap.xml'
@@ -125,6 +136,7 @@ export interface FileRouteTypes {
     | '/'
     | '/diligence'
     | '/founders'
+    | '/my-startup'
     | '/screening'
     | '/settings'
     | '/sitemap.xml'
@@ -137,6 +149,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   DiligenceRoute: typeof DiligenceRoute
   FoundersRoute: typeof FoundersRouteWithChildren
+  MyStartupRoute: typeof MyStartupRoute
   ScreeningRoute: typeof ScreeningRoute
   SettingsRoute: typeof SettingsRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
@@ -164,6 +177,13 @@ declare module '@tanstack/react-router' {
       path: '/founders'
       fullPath: '/founders'
       preLoaderRoute: typeof FoundersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/my-startup': {
+      id: '/my-startup'
+      path: '/my-startup'
+      fullPath: '/my-startup'
+      preLoaderRoute: typeof MyStartupRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/screening': {
@@ -229,6 +249,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   DiligenceRoute: DiligenceRoute,
   FoundersRoute: FoundersRouteWithChildren,
+  MyStartupRoute: MyStartupRoute,
   ScreeningRoute: ScreeningRoute,
   SettingsRoute: SettingsRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,

@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { ArrowUpRight, FileText, MapPin } from "lucide-react";
+import { ArrowUpRight, FileText, MapPin, Star } from "lucide-react";
 import type { TrackedFounder } from "@/lib/tracked.functions";
 
 export function TrackedCard({ founder }: { founder: TrackedFounder }) {
@@ -30,6 +30,14 @@ export function TrackedCard({ founder }: { founder: TrackedFounder }) {
           )}
         </div>
       </div>
+      {p.topRepo && (
+        <div className="mt-3 flex items-center justify-between gap-2 text-xs font-medium">
+          <span className="truncate">{p.topRepo.name}</span>
+          <span className="inline-flex shrink-0 items-center gap-1 tabular-nums">
+            <Star className="h-3 w-3" /> {p.topRepo.stars.toLocaleString()}
+          </span>
+        </div>
+      )}
       {p.bio && <p className="mt-3 line-clamp-2 text-xs text-muted-foreground">{p.bio}</p>}
       <div className="mt-auto flex items-center justify-between pt-3 text-xs">
         <span className="text-muted-foreground">
@@ -82,7 +90,7 @@ export function TrackedStatus({
     <div className={box}>
       {empty}{" "}
       <Link to="/sourcing" className="font-medium text-primary hover:underline">
-        Find founders in Sourcing
+        Discover products
       </Link>
     </div>
   );

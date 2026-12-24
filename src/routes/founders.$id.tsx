@@ -16,7 +16,6 @@ import { MemoryTab } from "@/components/founder-memory";
 import { TrackedWorkspace } from "@/components/tracked-workspace";
 import { cn } from "@/lib/utils";
 import { enrichFounder, type EnrichResult } from "@/lib/enrich.functions";
-import { loadHandles } from "@/lib/founder-handles";
 
 
 export const Route = createFileRoute("/founders/$id")({
@@ -68,7 +67,7 @@ function SampleWorkspace({ founder }: { founder: Founder }) {
 
       <div className="mt-3 rounded-md border border-[color:var(--warning)]/40 bg-[color:var(--warning)]/10 px-3 py-2 text-xs text-foreground">
         Sample profile. This person, their scores and their memo are made up. Save a real founder
-        from Sourcing to run the full workflow.
+        from Discover to run the full workflow.
       </div>
 
       <FounderHeader founder={founder} />
@@ -240,18 +239,14 @@ function Row({ k, v }: { k: string; v: string }) {
 
 function ResearchTab({ founder }: { founder: Founder }) {
   const r = founder.research;
-  const [handles] = useState(() => loadHandles()[founder.id] ?? {});
   const {
     data: live,
     isFetching,
     error,
     refetch,
   } = useQuery<EnrichResult>({
-    queryKey: ["enrich", founder.id, founder.name, handles.github, handles.scholar],
-    queryFn: () =>
-      enrichFounder({
-        data: { name: founder.name, githubHandle: handles.github, scholarId: handles.scholar },
-      }),
+    queryKey: ["enrich", founder.id, founder.name],
+    queryFn: () => enrichFounder({ data: { name: founder.name } }),
     staleTime: 1000 * 60 * 30,
     refetchOnWindowFocus: false,
   });

@@ -8,7 +8,7 @@ New Founders helps investors identify promising startup founders—including fir
 
 ## Features
 
-- **Live Founder Discovery**: Search GitHub for active technical founders with public signals.
+- **Product Discovery**: New GitHub products ranked by stars or growth, with who builds them.
 - **AI Scoring Engine**: Weighted multi-axis analysis (40% Founder, 30% Market, 20% Idea, 10% Trust).
 - **Founder Workspace**: Deep-dive profiles with research, evidence, memory, and AI analysis.
 - **Trust & Claims Gate**: Claim-level verification with a minimum trust threshold.
@@ -16,7 +16,8 @@ New Founders helps investors identify promising startup founders—including fir
 
 ## Workflow
 
-1. **Sourcing**: search GitHub by industry, country or keywords and save a founder.
+1. **Discover**: browse new products by GitHub stars and save the people behind them.
+   Founders looking for investors add themselves under **My startup** and are listed first.
 2. **Founder workspace**: run the AI analysis, add notes, set the pipeline stage.
 3. **Memo**: write an investment memo from the analysis, your notes and your thesis (Settings).
 

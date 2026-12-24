@@ -457,6 +457,61 @@ export type Database = {
         }
         Relationships: []
       }
+      startup_listings: {
+        Row: {
+          company: string
+          contact_email: string
+          created_at: string
+          description: string
+          founder_name: string
+          github: string
+          industry: string
+          location: string
+          pitch: string
+          published: boolean
+          raising_usd: number | null
+          round: string
+          updated_at: string
+          user_id: string
+          website: string
+        }
+        ComputedFields: never
+        Insert: {
+          company: string
+          contact_email: string
+          created_at?: string
+          description?: string
+          founder_name: string
+          github?: string
+          industry: string
+          location?: string
+          pitch: string
+          published?: boolean
+          raising_usd?: number | null
+          round: string
+          updated_at?: string
+          user_id: string
+          website?: string
+        }
+        Update: {
+          company?: string
+          contact_email?: string
+          created_at?: string
+          description?: string
+          founder_name?: string
+          github?: string
+          industry?: string
+          location?: string
+          pitch?: string
+          published?: boolean
+          raising_usd?: number | null
+          round?: string
+          updated_at?: string
+          user_id?: string
+          website?: string
+        }
+        Relationships: []
+      }
       tracked_founders: {
         Row: {
           created_at: string
