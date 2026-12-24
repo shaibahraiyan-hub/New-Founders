@@ -40,10 +40,18 @@ function Dashboard() {
       </h1>
 
       {founders.length === 0 ? (
-        <TrackedStatus
-          query={query}
-          empty="Save your first founder to start building a pipeline."
-        />
+        <>
+          <TrackedStatus
+            query={query}
+            empty="Save your first founder to start building a pipeline."
+          />
+          <p className="mt-4 text-center text-sm text-muted-foreground">
+            Looking for an investor instead?{" "}
+            <Link to="/my-startup" className="font-medium text-primary hover:underline">
+              Add your startup
+            </Link>
+          </p>
+        </>
       ) : (
         <>
           <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">

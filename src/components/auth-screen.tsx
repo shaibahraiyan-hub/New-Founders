@@ -67,7 +67,7 @@ export function AuthScreen() {
           </div>
           <h1 className="mt-4 text-2xl font-semibold tracking-tight text-foreground">New Founders</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            AI operating system for venture capital
+            Where founders and investors find each other
           </p>
         </div>
 
@@ -121,12 +121,12 @@ export function AuthScreen() {
             {mode === "signup" && (
               <div className="space-y-1.5">
                 <Label htmlFor="name">Name</Label>
-                <Input id="name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Jane Investor" />
+                <Input id="name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" />
               </div>
             )}
             <div className="space-y-1.5">
               <Label htmlFor="email">Email</Label>
-              <Input id="email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@fund.vc" />
+              <Input id="email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="password">Password</Label>
@@ -140,7 +140,7 @@ export function AuthScreen() {
         </Card>
 
         <p className="mt-6 text-center text-xs text-muted-foreground">
-          By continuing you agree to keep this workspace confidential to your fund.
+          Looking for an investor? Create an account, then add your startup.
         </p>
       </div>
     </div>

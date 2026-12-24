@@ -67,7 +67,7 @@ function SampleWorkspace({ founder }: { founder: Founder }) {
 
       <div className="mt-3 rounded-md border border-[color:var(--warning)]/40 bg-[color:var(--warning)]/10 px-3 py-2 text-xs text-foreground">
         Sample profile. This person, their scores and their memo are made up. Save a real founder
-        from Sourcing to run the full workflow.
+        from Discover to run the full workflow.
       </div>
 
       <FounderHeader founder={founder} />

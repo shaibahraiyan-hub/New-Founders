@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
   LayoutDashboard,
+  Rocket,
   Search,
   Users,
   ClipboardCheck,
@@ -30,7 +31,8 @@ import {
 
 const nav = [
   { title: "Dashboard", url: "/", icon: LayoutDashboard },
-  { title: "Sourcing", url: "/sourcing", icon: Search },
+  { title: "Discover", url: "/sourcing", icon: Search },
+  { title: "My startup", url: "/my-startup", icon: Rocket },
   { title: "Founder Workspace", url: "/founders", icon: Users },
   { title: "Screening", url: "/screening", icon: ClipboardCheck },
   { title: "Diligence", url: "/diligence", icon: FileSearch },
