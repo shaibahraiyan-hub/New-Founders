@@ -1,4 +1,4 @@
-import { Link, useRouterState, useNavigate } from "@tanstack/react-router";
+import { Link, useRouterState } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
@@ -41,7 +41,6 @@ export function AppSidebar() {
   const { state } = useSidebar();
   const collapsed = state === "collapsed";
   const pathname = useRouterState({ select: (r) => r.location.pathname });
-  const navigate = useNavigate();
   const queryClient = useQueryClient();
 
   const isActive = (url: string) =>
@@ -53,7 +52,7 @@ export function AppSidebar() {
       queryClient.clear();
       await supabase.auth.signOut();
       toast.success("Signed out");
-      navigate({ to: "/", replace: true });
+      window.location.replace("/");
     } catch (e) {
       toast.error("Could not sign out");
     }
